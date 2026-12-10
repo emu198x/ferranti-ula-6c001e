@@ -8,8 +8,8 @@
 //! there.
 //!
 //! So this file steps down a level. It transcribes the contention block of
-//! `opencores.org/projects/zx_ula` — vendored at
-//! `198x/emulators/zx-spectrum/zx_ula/`, `fpga_version/rtl/ula.v`, and
+//! `opencores.org/projects/zx_ula` — its
+//! `fpga_version/rtl/ula.v`, and
 //! named by Smith's Chapter 18 §7 as the authority for the Issue 3 6C001
 //! topology — and runs it as an executable model.
 //!
