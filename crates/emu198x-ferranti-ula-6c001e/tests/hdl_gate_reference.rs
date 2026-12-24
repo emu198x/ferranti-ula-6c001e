@@ -1,4 +1,4 @@
-//! The contention gate, transcribed from the HDL and scored against FUSE.
+//! The contention gate, modelled from its circuit and scored against FUSE.
 //!
 //! Two frame-wide differentials have now put the engine's I/O contention
 //! next to FUSE's and shown it wrong, and two attempts to fix the gate
@@ -7,38 +7,19 @@
 //! resolution: the gate works in half-cycles and the disagreement lives
 //! there.
 //!
-//! So this file steps down a level. It transcribes the contention block of
-//! `opencores.org/projects/zx_ula` — its
-//! `fpga_version/rtl/ula.v`, and
-//! named by Smith's Chapter 18 §7 as the authority for the Issue 3 6C001
-//! topology — and runs it as an executable model.
+//! So this file steps down a level. The model it uses is the contention
+//! handler of the Issue 3 and later ULA, traced gate by gate from Figure
+//! 18-15 (p206) of Chris Smith's *The ZX Spectrum ULA*, and runnable.
 //!
-//! ```verilog
-//! wire ioreq_n = a[0] | iorq_n;
-//! wire Nor1 = (~(a[14] | ~ioreq_n))
-//!           | (~(~a[15] | ~ioreq_n))
-//!           | (~(hc[2] | hc[3]))
-//!           | (~Border_n | ~ioreqtw3 | ~CPUClk | ~mreqt23);
-//! wire Nor2 = (~(hc[2] | hc[3])) | ~Border_n | ~CPUClk | ioreq_n | ~ioreqtw3;
-//! wire CLKContention = ~Nor1 | ~Nor2;
-//! always @(posedge clk7) begin
-//!   if (CPUClk && !CLKContention) CPUClk <= 0; else CPUClk <= 1;
-//! end
-//! always @(posedge CPUClk) begin
-//!   ioreqtw3 <= ioreq_n;
-//!   mreqt23  <= mreq_n;
-//! end
-//! ```
+//! ## Why the model is trustworthy here
 //!
-//! ## Why a transcription is trustworthy here
-//!
-//! It isn't, on its own — a transcription is just another reading, and a
+//! It isn't, on its own: a trace of a figure is just another reading, and a
 //! misread is exactly what put two failed attempts in the tree. What makes
 //! it usable is that it has an **independent acceptance test**: it must
 //! reproduce FUSE's four-way port table, `C:1 C:3` / `C:1 C:1 C:1 C:1` /
 //! `N:1 C:3` / `N:4`, for every arrival phase, under a single rotation.
-//! Until it does, a disagreement means the transcription is wrong. Only
-//! after it does is it an oracle worth scoring the engine against.
+//! Until it does, a disagreement means the model is wrong. Only after it
+//! does is it an oracle worth scoring the engine against.
 //!
 //! Nothing here touches `FerrantiUla`. That is deliberate: the model has
 //! to be established before it can judge anything.
@@ -57,11 +38,11 @@
 //! The last two each name `uncontended, ULA` as the failing class, which
 //! is exactly the class the engine gets wrong.
 //!
-//! It **cannot distinguish** `Nor1`'s `IORQ` short-circuit from `Nor2`.
+//! It **cannot distinguish** the memory gate's `/IORQ` input from the I/O gate.
 //! Deleting either alone still reproduces the table; only deleting both
 //! breaks it. They are redundant paths to the same result for these four
-//! classes, so an earlier claim that the `Nor1` short-circuit is "the
-//! whole answer to the port classes" was too strong — `Nor2` reaches the
+//! classes, so an earlier claim that the memory gate's input is "the
+//! whole answer to the port classes" was too strong — the I/O gate reaches the
 //! same answer on its own. Separating them needs a fifth class, and none
 //! of the obvious ones does it.
 //!
@@ -69,15 +50,8 @@
 //! cargo test -p emu198x-ferranti-ula-6c001e --test hdl_gate_reference -- --nocapture
 //! ```
 
-// The gate expressions below mirror the Verilog line for line, including
-// its double negations. Simplifying them would break the correspondence
-// that makes this transcription auditable against its source, which is the
-// only reason it is trustworthy at all.
-#![allow(clippy::nonminimal_bool)]
-
-// The model itself lives in the crate, not here. A second transcription
-// in this file is what it was written to avoid: two copies drift, and a
-// drifting reference is worse than none.
+// The model itself lives in the crate, not here, so there is one copy. Two
+// would drift, and a drifting reference is worse than none.
 use emu198x_ferranti_ula_6c001e::hdl_model::{HdlGate, Pins};
 
 /// One Z80 T-state's worth of pins, as the gate sees them.
@@ -394,7 +368,7 @@ fn the_hdl_model_reproduces_fuse_four_way_table() {
 
     // Per-class rotations, so a near-miss is legible rather than a bare
     // "no". If three classes agree at one rotation and the fourth does
-    // not, that names which branch of the transcription is wrong.
+    // not, that names which branch of the model is wrong.
     println!("\nper-class rotations (parity, rotation):");
     for ((name, _, h), (_, f)) in hdl.iter().zip(fuse.iter()) {
         let mut ok = Vec::new();
@@ -420,8 +394,8 @@ fn the_hdl_model_reproduces_fuse_four_way_table() {
 
     assert!(
         !found.is_empty(),
-        "the HDL transcription does not reproduce FUSE's four-way table under \
-         any single rotation — which means the transcription is wrong, not the \
+        "the gate model does not reproduce FUSE's four-way table under \
+         any single rotation — which means the model is wrong, not the \
          engine. The per-class rotations above name the suspect: a class \
          agreeing at a rotation the others share is fine, one agreeing nowhere \
          is the broken branch. Both failures found this way so far were in the \
@@ -494,7 +468,7 @@ fn fuse_nop_stream_cost(t0: u32, count: u16) -> u32 {
 /// near it. That is what this runs: nothing but back-to-back opcode
 /// fetches out of contended RAM.
 ///
-/// The question it answers is which side owns the `+1`. If the HDL and
+/// The question it answers is which side owns the `+1`. If the model and
 /// FUSE agree here under the same rotation the I/O table found, then the
 /// reference and the reference emulator are consistent on memory
 /// contention and the residual is ours — and, given that both `/IORQ`
@@ -555,7 +529,7 @@ fn the_hdl_model_reproduces_fuse_m1_contention() {
 
     assert!(
         !found.is_empty(),
-        "the HDL and FUSE do not agree on pure M1 contention under any \
+        "the model and FUSE do not agree on pure M1 contention under any \
          rotation. That is not a stray T-state — it means the gate-level \
          source and the reference emulator disagree about memory \
          contention, and the engine has been scored against FUSE all along."
@@ -813,7 +787,7 @@ fn the_hdl_model_reproduces_fuse_multi_mcycle_contention() {
 
         assert!(
             found.contains(&SHARED),
-            "{}: the HDL and FUSE do not agree at the rotation every other \
+            "{}: the model and FUSE do not agree at the rotation every other \
              case shares. Either the memory-read pin sequence is wrong, or \
              the two authorities differ on multi-M-cycle contention — and \
              that would matter far more than a stray T-state.",

@@ -19,8 +19,8 @@ over the shared video engine in
 It adds the variant's own contention and port decoding.
 
 - **Contention:** the gate that withholds the CPU clock. The crate also holds a
-  runnable model of the gate as the HDL builds it, which the tests use as a
-  reference. It is hidden from the public API.
+  runnable model of the circuit as Chris Smith's book draws it, which the tests
+  use as a reference. It is hidden from the public API.
 - **Frame:** the 48K's frame and interrupt timing.
 - **Port `$FE`:** the border, the speaker bit, the keyboard rows and the EAR
   feedback bit.
@@ -97,17 +97,17 @@ recovered exactly.
 
 Each row is a group of tests in
 [`tests/`](https://github.com/emu198x/ferranti-ula-6c001e/tree/main/crates/emu198x-ferranti-ula-6c001e/tests)
-or in the crate's source. FUSE and SpecIde are emulators, not measurements of
+or in the crate's source. FUSE is an emulator, not a measurement of
 hardware. *Smith* is Chris Smith's *The ZX Spectrum ULA*.
 
 | Area | Checked against |
 |---|---|
-| The HDL model of the contention gate | FUSE's four port classes (`C:1 C:3`, `C:1 C:1 C:1 C:1`, `N:1 C:3`, `N:4`), at every arrival phase under one rotation. The model is a transcription of `ula.v` from the opencores.org `zx_ula` project, which Smith's chapter 18, section 7 names as the authority for the Issue 3 6C001 topology |
-| The HDL model on multi-cycle instructions | FUSE, at the same rotation as the port classes |
-| Where the contention window opens | The HDL model against FUSE, both anchored to the interrupt with no fitted offset. The test pins the three T-state displacement between them |
-| The delay table | An independent control mask from SpecIde's `ULA.cc`, for both CPU edge parities |
+| The gate model | Traced from Figure 18-15 of Smith (p206). It reproduces the waits in his Figure 18-3 and text, and FUSE's four port classes (`C:1 C:3`, `C:1 C:1 C:1 C:1`, `N:1 C:3`, `N:4`) at every arrival phase under one rotation |
+| The gate model on multi-cycle instructions | FUSE, at the same rotation as the port classes |
+| Where the contention window opens | The `zx_ula` project's line and interrupt counts against FUSE, both anchored to the interrupt with no fitted offset. The test pins the three T-state displacement between them |
+| The delay table | Smith's wait rule (p192): the clock waits while C2 or C3 is high. Both CPU edge parities |
 | Port contention classes | FUSE's port classes as the code documents them: an even port is contended whatever its page, an odd port only on a contended page |
-| The HDL transcription itself | The real Verilog, run under Icarus Verilog. These testbenches are not part of `cargo test` and are run by hand |
+| The same circuit in Verilog | Two testbenches run the opencores.org `zx_ula` project's design under Icarus Verilog. They are run by hand, and need your own copy of that project |
 | EAR feedback, port `$FE` reads, frame timing, interrupt pulse, snow, floating bus | Expected values in the tests. The tests name no outside source |
 
 No test here compares the crate with a recording from a real Spectrum. I found
@@ -136,13 +136,13 @@ These are places where I don't know that the crate is right.
   exactly three T-states. The Verilog bench measures the first stall at T-state
   14338 after the interrupt, and FUSE contends from 14335. The testbench notes
   call this a central open question, and the test locks the measured value.
-- **The engine has not been scored against the HDL, pin for pin.** The two
-  tests that score the engine's gate against the HDL model are ignored
+- **The engine has not been scored against the gate model, pin for pin.** The two
+  tests that score the engine's gate against the model are ignored
   diagnostics. One is marked unsound as written, because it feeds the gate the
   current pin state, half a cycle off from how the driver ticks. Its header
   says the engine is known to disagree with the model.
-- **The port-contention paths are redundant in the model.** The HDL's `Nor1`
-  and `Nor2` I/O terms reach the same answer for the four port classes, and the
+- **The port-contention paths are redundant in the model.** The memory
+  gate's `/IORQ` input and the I/O gate reach the same answer for the four port classes, and the
   tests cannot tell them apart. Telling them apart needs a fifth class, and
   none of the obvious ones does it.
 - **Port contention costs.** The Verilog bench confirms the I/O contention path

@@ -189,8 +189,8 @@ impl Ula for FerrantiUla {
     ) {
         let e = &mut self.engine;
         let pixel = e.pixel;
-        // SpecIde's control mask is active at fetch-counter phases 3..14:
-        // evaluate C2|C3 for the upcoming control phase, not the fetch edge.
+        // The clock waits while C2 or C3 is high (Smith p192). Evaluate that
+        // for the upcoming count, not the fetch edge.
         let phase = (usize::from(pixel) + 1) & 0x0f;
 
         // Diagnostic count of strobe-free falling edges. Before the
@@ -406,14 +406,11 @@ mod tests {
         );
     }
 
-    /// Independent control mask from SpecIde ULA.cc, tested for both
-    /// possible CPU edge parities at every physical counter phase.
+    /// The clock waits while C2 or C3 is high (Smith p192), judged on the
+    /// upcoming count. Tested for both CPU edge parities at every count.
     #[test]
     fn effective_delay_table() {
-        const REFERENCE: [bool; 16] = [
-            false, false, false, true, true, true, true, true, true, true, true, true, true, true,
-            true, false,
-        ];
+        let waits = |count: usize| (count + 1) & 0b1100 != 0;
         for arrival in 0..16u16 {
             for arms_now in [false, true] {
                 let mut ula = FerrantiUla::new(UlaRevision::Ferranti6C);
@@ -423,7 +420,7 @@ mod tests {
                 let mut fb = vec![0; timing::SCREEN_WIDTH * timing::SCREEN_HEIGHT];
                 let initial = u32::from(!arms_now);
                 let mut expected = initial;
-                while REFERENCE[(usize::from(arrival) + expected as usize) & 15] {
+                while waits(usize::from(arrival) + expected as usize) {
                     expected += 1;
                 }
                 let mut actual = 0;
