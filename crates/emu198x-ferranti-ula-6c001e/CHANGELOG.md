@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1](https://github.com/emu198x/ferranti-ula-6c001e/compare/emu198x-ferranti-ula-6c001e-v0.3.0...emu198x-ferranti-ula-6c001e-v0.3.1) - 2026-12-24
+
+### Fixed
+
+- trace the contention reference model from Chris Smith's book
+
 ## 0.3.0
 
 ### Fixed
