@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2](https://github.com/emu198x/ferranti-ula-6c001e/compare/emu198x-ferranti-ula-6c001e-v0.3.1...emu198x-ferranti-ula-6c001e-v0.3.2) - 2026-12-24
+
+### Fixed
+
+- hold the CPU clock by the ULA's own circuit
+
 ## [0.3.1](https://github.com/emu198x/ferranti-ula-6c001e/compare/emu198x-ferranti-ula-6c001e-v0.3.0...emu198x-ferranti-ula-6c001e-v0.3.1) - 2026-12-24
 
 ### Fixed
