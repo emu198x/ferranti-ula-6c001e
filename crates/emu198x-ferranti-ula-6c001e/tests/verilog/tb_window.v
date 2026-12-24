@@ -5,7 +5,7 @@
 //
 // The address is held at $4000 — A14 high, A15 low, so the memory decode
 // is satisfied — and /MREQ is held inactive so `mreqt23` stays high and
-// Nor1 reduces to the raster terms alone. Whatever stalls CPUClk is then
+// the memory gate reduces to the raster terms alone. Whatever stalls CPUClk is then
 // the contention window and nothing else.
 module tb_window;
     reg clk14 = 0;

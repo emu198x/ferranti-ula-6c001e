@@ -49,7 +49,7 @@ fn hdl_border_n(vc: u32, hc: u32) -> bool {
 
 /// Does the HDL's gate permit contention at FUSE T-state `t`?
 ///
-/// `(hc[2] | hc[3]) & /Border`, the two terms of `Nor1`/`Nor2` that depend
+/// `(hc[2] | hc[3]) & /Border`, the two terms of both contention gates that depend
 /// on nothing but the raster.
 fn hdl_window(t: u32) -> bool {
     let (vc, hc) = hdl_position(t);

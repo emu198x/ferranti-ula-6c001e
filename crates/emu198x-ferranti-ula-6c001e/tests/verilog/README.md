@@ -1,13 +1,13 @@
 # Simulating the real ULA Verilog
 
-`hdl_model.rs` is a *transcription* of the contention block of
-`opencores.org/projects/zx_ula`, and a transcription is only a reading.
-These testbenches check that reading against the actual gates, by running
-the Verilog under Icarus Verilog.
+`hdl_model.rs` is traced from a figure in Chris Smith's book, and a trace is
+only a reading. These testbenches check it against a separate reading: the
+Verilog of `opencores.org/projects/zx_ula`, run under Icarus Verilog. None of
+that project's code is included here.
 
 They are not part of `cargo test` — they need `iverilog` and the vendored
 HDL, neither of which the workspace depends on. Run them by hand when the
-transcription changes, or when a conclusion rests on it.
+model changes, or when a conclusion rests on it.
 
 ```sh
 brew install icarus-verilog
@@ -27,7 +27,7 @@ vvp /tmp/tb.vvp
 ## `tb_window.v` — where the contention window opens
 
 Holds `a = $4000` (A14 high, A15 low, so the memory decode is satisfied)
-with `/MREQ` inactive, so `mreqt23` stays high and `Nor1` reduces to the
+with `/MREQ` inactive, so `mreqt23` stays high and the memory gate reduces to the
 raster terms alone. Whatever stalls `CPUClk` is then the window and nothing
 else. One T-state is four `clk14`, because `CPUClk = clk7/2 = clk14/4`.
 
@@ -46,8 +46,8 @@ Address decode, same bench with the held values changed:
 
 ## `tb_io.v` — does a ULA port contend outside the contended page?
 
-The claim that resolved the Chapter 18 prose fork is that `Nor1`'s `IORQ`
-term satisfies both address conditions on its own, so a port the ULA
+The claim that resolved the Chapter 18 prose fork is that the memory
+gate's `/IORQ` input satisfies both address conditions on its own, so a port the ULA
 answers contends whatever page its address lands in.
 
 It cannot be tested with a statically asserted `/IORQ`: `ioreqtw3` latches

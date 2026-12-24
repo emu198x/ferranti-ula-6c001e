@@ -2,7 +2,7 @@
 
 // Does a ULA-answered port contend even when its address is outside the
 // contended page? That is the claim that resolved the Chapter 18 fork —
-// `Nor1`'s IORQ term satisfying both address conditions on its own — and
+// the memory gate's IORQ input satisfying both address conditions on its own — and
 // it cannot be tested with a statically asserted /IORQ, because
 // `ioreqtw3` latches low on the first CPUClk rise and disarms the gate
 // permanently. So this pulses /IORQ the way a real I/O cycle does.
