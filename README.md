@@ -97,16 +97,14 @@ recovered exactly.
 
 Each row is a group of tests in
 [`tests/`](https://github.com/emu198x/ferranti-ula-6c001e/tree/main/crates/emu198x-ferranti-ula-6c001e/tests)
-or in the crate's source. FUSE is an emulator, not a measurement of
-hardware. *Smith* is Chris Smith's *The ZX Spectrum ULA*.
+or in the crate's source. *Smith* is Chris Smith's *The ZX Spectrum ULA*.
 
 | Area | Checked against |
 |---|---|
-| The gate model | Traced from Figure 18-15 of Smith (p206). It reproduces the waits in his Figure 18-3 and text, and FUSE's four port classes (`C:1 C:3`, `C:1 C:1 C:1 C:1`, `N:1 C:3`, `N:4`) at every arrival phase under one rotation |
-| The gate model on multi-cycle instructions | FUSE, at the same rotation as the port classes |
-| Where the contention window opens | The `zx_ula` project's line and interrupt counts against FUSE, both anchored to the interrupt with no fitted offset. The test pins the three T-state displacement between them |
+| The gate model | Traced from Figure 18-15 of Smith (p206). It reproduces the waits in his Figure 18-3 and text |
+| When the CPU clock is held | `tests/clock_hold.rs`: waits worked out by hand from Figure 18-15 for opcode fetches, memory reads and the four kinds of port access, at all eight arrivals. The gate model and the ULA must both give them |
+| Where the display starts | 14336 T-states after the interrupt, from Smith's counters: line 248 to line 0 of 312, at 224 T-states a line |
 | The delay table | Smith's wait rule (p192): the clock waits while C2 or C3 is high. Both CPU edge parities |
-| Port contention classes | FUSE's port classes as the code documents them: an even port is contended whatever its page, an odd port only on a contended page |
 | The same circuit in Verilog | Two testbenches run the opencores.org `zx_ula` project's design under Icarus Verilog. They are run by hand, and need your own copy of that project |
 | EAR feedback, port `$FE` reads, frame timing, interrupt pulse, snow, floating bus | Expected values in the tests. The tests name no outside source |
 
@@ -120,27 +118,15 @@ Every Emu198x chip shares one issue tracker, in the
 where this chip's issues carry the `chip:ferranti-ula-6c001e` label. This list
 was last checked against it on 10 December 2026.
 
-- **A committed access does not suppress contention.** The shared engine has no
-  `MREQT23` term, so a memory access that has already committed does not
-  suppress contention that would otherwise fire. This crate carries an ignored
-  test for it, `a_committed_access_suppresses_contention_that_would_otherwise_fire`.
-  About 40 lines of this repository's test code are uncovered until it runs.
-  ([emu198x#2658](https://github.com/emu198x/emu198x/issues/2658))
+None that I know of.
 
 ## Uncertainties
 
 These are places where I don't know that the crate is right.
 
-- **The contention window opens three T-states later than FUSE's.** The HDL
-  and FUSE describe the same window, with the same shape and duty, displaced by
-  exactly three T-states. The Verilog bench measures the first stall at T-state
-  14338 after the interrupt, and FUSE contends from 14335. The testbench notes
-  call this a central open question, and the test locks the measured value.
-- **The engine has not been scored against the gate model, pin for pin.** The two
-  tests that score the engine's gate against the model are ignored
-  diagnostics. One is marked unsound as written, because it feeds the gate the
-  current pin state, half a cycle off from how the driver ticks. Its header
-  says the engine is known to disagree with the model.
+- **Where the contention window opens.** Counting from the interrupt, the first
+  wait is at T-state 14338. The figure usually quoted is 14335. I found no
+  hardware source that explains the difference.
 - **The port-contention paths are redundant in the model.** The memory
   gate's `/IORQ` input and the I/O gate reach the same answer for the four port classes, and the
   tests cannot tell them apart. Telling them apart needs a fifth class, and

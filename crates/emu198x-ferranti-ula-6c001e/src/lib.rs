@@ -1,9 +1,7 @@
 //! Ferranti 6C001E ULA wrapper.
 //!
-//! Source references:
-//! - `knowledge/chips/ferranti-6c001e.md`
-//! - `knowledge/systems/spectrum/contention.md`
-//! - Adapted from `../Emu198x-Older/crates/ferranti-ula-6c001e/src/lib.rs`
+//! The main source is Chris Smith's *The ZX Spectrum ULA*, cited by chapter or
+//! page where the code follows it.
 
 #[doc(hidden)]
 pub mod hdl_model;
@@ -225,63 +223,33 @@ impl Ula for FerrantiUla {
             e.mreq_t23,
         );
 
-        // The ULA answers even ports (`spec48_port_from_ula`); the HDL
-        // folds that decode into the pin, `ioreq_n = a[0] | iorq_n`.
-        // Outside the window because the latches clock on every `CPUClk`
-        // edge, border or not.
-        let ula_io = (cpu_addr & 1) == 0;
+        // The ULA answers every even port: its request is A0 OR /IORQ (Smith
+        // p196).
+        let ula_io = cpu_addr & 1 == 0;
 
-        // Contention (48K model): memory + I/O + internal
-        if contend_window {
-            let contended_addr = memory.is_contended(cpu_addr);
-            // The access-count gate below retains the established memory
-            // and port transaction rules. The stored MREQT23/IOREQTW3
-            // latches remain available for separate gate-level comparison.
+        // The contention handler of Smith Figure 18-15 (p206). `hdl_model` has
+        // the same circuit gate by gate, and `tests/clock_hold.rs` compares them.
+        //
+        // The figure latches /MREQ and the port request as the CPU clock rises,
+        // into MREQT23 and IOREQTW3. Only a falling edge can be held, and on that
+        // tick the engine's `z80_*_prev` are the pins as they were at the rising
+        // edge before it, which is what those latches hold. The engine's own
+        // `mreq_t23` and `ioreq_tw3` are not used: they take the pins at the
+        // falling edge, so one access would cancel the wait of the next.
+        let mreq_latched = e.z80_mreq_prev;
+        let port_latched = ula_io && e.z80_iorq_prev;
 
-            // Three lookups, not one level.
-            //
-            // FUSE's `C:n` is *one* contention lookup followed by n
-            // T-states, so what distinguishes its four port classes is how
-            // many discrete lookups happen inside the I/O M-cycle: 2 for a
-            // contended even port, 4 for a contended odd one, 1 for an
-            // uncontended even one, 0 for an uncontended odd one. A level
-            // test held across half-cycles can reproduce 0 and 4 — never
-            // asserted, and asserted throughout — and cannot reproduce 1 or
-            // 2, because a count of discrete events is not a property a
-            // level has. Every one of the 21,510 disagreements the previous
-            // gate scored sat in the two classes needing 1 and 2. See
-            // `knowledge/decisions/io-contention-is-a-count-not-a-level.md`
-            // for the derivation and the lookup-offset table.
-            //
-            // The three terms below are FUSE's three branches, each placed
-            // on the falling half-cycle its offset names — the offsets are
-            // pinned by `machine-sinclair-zx-spectrum-48k`'s
-            // `the_io_lookup_offsets_are_pinned_to_the_falling_half_cycles`.
-            let arming = e.gate_arms_this_halfcycle();
-            // Ordinary memory and the port's first lookup see an address
-            // before any strobe is asserted, on T1 falling. The corrected
-            // IORQ edge is already visible at T2 falling.
-            let strobe_free = !cpu_mreq && !cpu_iorq;
-            let mem_contention = contended_addr && arming && strobe_free;
+        // A contended address waits until its /MREQ is latched. An odd port never
+        // latches anything, so it can wait in every T-state.
+        let memory_wait = memory.is_contended(cpu_addr) && !mreq_latched;
+        let port_wait = ula_io && cpu_iorq;
 
-            // The answered-port lookup is at offset 1 (T2 falling). The
-            // corrected CPU asserts IORQ at T2 rising, so this is its first
-            // visible arming edge, not a second strobe-free edge. History
-            // freezes with a stalled CPU, preserving the lookup until the
-            // raster permits the edge; later I/O falls do not re-arm it.
-            let port_answered = ula_io && arming && cpu_iorq && !e.z80_iorq_prev;
-
-            // `ula_contend_port_late`, the branch taken when the ULA does
-            // *not* answer the port and the page is contended: three further
-            // lookups, at offsets 1, 2 and 3. IORQ is visible on all three
-            // falling edges after its corrected T2-rising assertion.
-            let port_unanswered = contended_addr && !ula_io && arming && cpu_iorq;
-
-            let contention = mem_contention || port_answered || port_unanswered;
-            e.cpu_clock = !(contention && DELAY_TABLE_48K[phase]);
-        } else {
-            e.cpu_clock = true;
-        }
+        let hold = contend_window
+            && DELAY_TABLE_48K[phase]
+            && e.gate_arms_this_halfcycle()
+            && !port_latched
+            && (memory_wait || port_wait);
+        e.cpu_clock = !hold;
 
         // Record before `track_z80_clock` advances the latches, so the
         // captured state is the state the decision above was made on.
@@ -476,9 +444,6 @@ mod tests {
     /// once `MREQ` is low again it has no memory of the access — so this
     /// cannot pass vacuously, and it does fail against the old gate.
     #[test]
-    #[ignore = "KNOWN DIVERGENCE: passes only with the MREQT23 latch wired into the gate; \
-                blocked on the floating-bus derivation — see \
-                knowledge/decisions/spectrum-contention-vs-floating-bus.md"]
     fn a_committed_access_suppresses_contention_that_would_otherwise_fire() {
         fn clock_trace(commit: bool) -> Vec<bool> {
             let mut ula = FerrantiUla::new(UlaRevision::Ferranti6C);
@@ -892,7 +857,7 @@ mod tests {
         );
     }
 
-    /// FUSE's port classes, as the code documents them: an even port is
+    /// The port classes that follow from Smith Figure 18-15: an even port is
     /// answered by the ULA and contended whatever its page, an odd port
     /// on an uncontended page is never contended, and an odd port on a
     /// contended page is.
