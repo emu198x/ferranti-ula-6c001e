@@ -32,7 +32,7 @@ raster terms alone. Whatever stalls `CPUClk` is then the window and nothing
 else. One T-state is four `clk14`, because `CPUClk = clk7/2 = clk14/4`.
 
 Measured: the first stall is at **T-state 14338** after `/INT`, then every
-8. FUSE contends from **14335**. That three-T-state displacement is the
+8. The 48K frame timing this crate reports has contention starting at **14335**. That three-T-state displacement is the
 central open question in
 `knowledge/decisions/spectrum-contention-vs-floating-bus.md`, and this is
 what establishes it as real silicon behaviour rather than a misreading.
