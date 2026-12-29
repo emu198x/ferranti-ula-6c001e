@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.4](https://github.com/emu198x/ferranti-ula-6c001e/compare/emu198x-ferranti-ula-6c001e-v0.3.3...emu198x-ferranti-ula-6c001e-v0.3.4) - 2026-12-29
+
+### Performance
+
+- let a machine leave drawing until something could notice it
+
 ## [0.3.3](https://github.com/emu198x/ferranti-ula-6c001e/compare/emu198x-ferranti-ula-6c001e-v0.3.2...emu198x-ferranti-ula-6c001e-v0.3.3) - 2026-12-24
 
 ### Added
