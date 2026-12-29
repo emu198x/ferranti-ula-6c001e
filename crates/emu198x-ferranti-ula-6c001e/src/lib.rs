@@ -175,8 +175,34 @@ impl FerrantiUla {
     }
 }
 
-impl Ula for FerrantiUla {
-    fn tick(
+impl FerrantiUla {
+    /// Advances one half-cycle like [`Ula::tick`], but may leave its drawing
+    /// owed. The clock, interrupt and contention are always up to date.
+    ///
+    /// Call [`Self::settle`] before anything changes screen memory, the screen
+    /// shown or the border; before anything reads the framebuffer, the
+    /// floating bus or the raster; and before `end_frame` or saving a state.
+    #[inline]
+    pub fn tick_owing(
+        &mut self,
+        memory: &dyn MemoryBus,
+        cpu_addr: u16,
+        cpu_mreq: bool,
+        cpu_iorq: bool,
+        cpu_rfsh: bool,
+        framebuffer: &mut [u8],
+    ) {
+        self.step::<true>(memory, cpu_addr, cpu_mreq, cpu_iorq, cpu_rfsh, framebuffer);
+    }
+
+    /// Draws everything [`Self::tick_owing`] left owed.
+    #[inline]
+    pub fn settle(&mut self, memory: &dyn MemoryBus, framebuffer: &mut [u8]) {
+        self.engine.settle(memory, framebuffer);
+    }
+
+    #[inline]
+    fn step<const OWING: bool>(
         &mut self,
         memory: &dyn MemoryBus,
         cpu_addr: u16,
@@ -210,7 +236,11 @@ impl Ula for FerrantiUla {
         let snow = ula_engine::snow_address(cpu_rfsh, cpu_addr);
 
         // Rendering: video fetch, pixel output, counters, interrupt
-        e.tick_rendering(memory, framebuffer, snow);
+        if OWING && !e.must_draw_now(snow) && self.trace.is_none() {
+            e.count_without_drawing();
+        } else {
+            e.tick_rendering(memory, framebuffer, snow);
+        }
 
         // State as it stands before the contention decision, kept for the
         // recorder. Cheap enough to take unconditionally; the push is what
@@ -271,6 +301,20 @@ impl Ula for FerrantiUla {
         let e = &mut self.engine;
         // Track Z80 clock phase
         e.track_z80_clock(cpu_iorq, cpu_mreq, cpu_iorq && ula_io);
+    }
+}
+
+impl Ula for FerrantiUla {
+    fn tick(
+        &mut self,
+        memory: &dyn MemoryBus,
+        cpu_addr: u16,
+        cpu_mreq: bool,
+        cpu_iorq: bool,
+        cpu_rfsh: bool,
+        framebuffer: &mut [u8],
+    ) {
+        self.step::<false>(memory, cpu_addr, cpu_mreq, cpu_iorq, cpu_rfsh, framebuffer);
     }
 
     fn cpu_clock_active(&self) -> bool {
