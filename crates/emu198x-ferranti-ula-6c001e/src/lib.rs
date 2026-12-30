@@ -9,7 +9,7 @@ pub mod hdl_model;
 use emu198x_bus_sinclair_zx_spectrum::MemoryBus;
 use emu198x_bus_sinclair_zx_spectrum::Ula;
 use emu198x_bus_sinclair_zx_spectrum::timing::{self, FrameTiming};
-use emu198x_sinclair_zx_spectrum_ula::{self as ula_engine, DELAY_TABLE_48K, UlaEngine};
+use emu198x_sinclair_zx_spectrum_ula::{self as ula_engine, DELAY_TABLE_48K, FreeRun, UlaEngine};
 
 /// Ferranti 6C001E ULA — the 48K ZX Spectrum's custom chip.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -193,6 +193,26 @@ impl FerrantiUla {
         framebuffer: &mut [u8],
     ) {
         self.step::<true>(memory, cpu_addr, cpu_mreq, cpu_iorq, cpu_rfsh, framebuffer);
+    }
+
+    /// How long the CPU may run without [`Self::tick_owing`], as long as it
+    /// stops at any port, and at a contended address while `contended` is set.
+    /// A refresh address in screen memory makes snow, so it must be ticked too.
+    #[inline]
+    #[must_use]
+    pub fn free_run(&self) -> FreeRun {
+        let mut free = self.engine.free_run(0);
+        if self.engine.must_draw_now(None) || self.trace.is_some() {
+            free.half_cycles = 0;
+        }
+        free
+    }
+
+    /// Lets half-cycles from [`Self::free_run`] pass at once, leaving their
+    /// drawing owed. The strobes are those before the CPU's last half-cycle.
+    #[inline]
+    pub fn pass_unheld(&mut self, half_cycles: u32, cpu_mreq: bool, cpu_iorq: bool) {
+        self.engine.pass_unheld(half_cycles, cpu_mreq, cpu_iorq);
     }
 
     /// Draws everything [`Self::tick_owing`] left owed.
