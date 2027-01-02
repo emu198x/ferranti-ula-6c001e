@@ -9,7 +9,9 @@ pub mod hdl_model;
 use emu198x_bus_sinclair_zx_spectrum::MemoryBus;
 use emu198x_bus_sinclair_zx_spectrum::Ula;
 use emu198x_bus_sinclair_zx_spectrum::timing::{self, FrameTiming};
-use emu198x_sinclair_zx_spectrum_ula::{self as ula_engine, DELAY_TABLE_48K, FreeRun, UlaEngine};
+use emu198x_sinclair_zx_spectrum_ula::{
+    self as ula_engine, DELAY_TABLE_48K, FreeRun, UlaEngine, UlaPlus,
+};
 
 /// Ferranti 6C001E ULA — the 48K ZX Spectrum's custom chip.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -108,6 +110,24 @@ impl FerrantiUla {
     #[must_use]
     pub fn speaker(&self) -> bool {
         self.engine.beeper
+    }
+
+    /// Fits a ULAplus to the chip, or takes it out with `None`. The machine
+    /// saves one apart from the rest of the chip; see
+    /// [`UlaEngine::set_ulaplus`].
+    pub fn set_ulaplus(&mut self, ulaplus: Option<UlaPlus>) {
+        self.engine.set_ulaplus(ulaplus);
+    }
+
+    /// The ULAplus, if one is fitted.
+    #[must_use]
+    pub fn ulaplus(&self) -> Option<&UlaPlus> {
+        self.engine.ulaplus()
+    }
+
+    /// The ULAplus, to write to. Call [`Self::settle`] first.
+    pub fn ulaplus_mut(&mut self) -> Option<&mut UlaPlus> {
+        self.engine.ulaplus_mut()
     }
 
     /// Debug raster probe: `(scan, pixel, video, idle, bus_data)`. Used by
@@ -274,8 +294,11 @@ impl FerrantiUla {
         );
 
         // The ULA answers every even port: its request is A0 OR /IORQ (Smith
-        // p196).
-        let ula_io = cpu_addr & 1 == 0;
+        // p196). A ULAplus adds its own two.
+        let mut ula_io = cpu_addr & 1 == 0;
+        if cpu_iorq && e.is_ulaplus_port(cpu_addr) {
+            ula_io = true;
+        }
 
         // The contention handler of Smith Figure 18-15 (p206). `hdl_model` has
         // the same circuit gate by gate, and `tests/clock_hold.rs` compares them.
@@ -927,13 +950,14 @@ mod tests {
     /// contended page is.
     #[test]
     fn port_contention_depends_on_the_port_parity_and_the_page() {
-        let stalls_anywhere = |port: u16, memory: &dyn MemoryBus| {
+        let fitted_stalls = |port: u16, memory: &dyn MemoryBus, ulaplus: bool| {
             let mut stalled = false;
             for arrival in 0..16u16 {
                 for arms_first in [false, true] {
                     let mut ula = ula_at(100, 128 + arrival);
                     ula.engine.z80_clock_high = !arms_first;
                     let mut fb = framebuffer();
+                    ula.set_ulaplus(ulaplus.then(|| UlaPlus::new(&fb)));
                     // Two strobe-free ticks, then IORQ held; it rises on
                     // an arming half-cycle in one of the two parities.
                     for tick in 0..10 {
@@ -945,6 +969,7 @@ mod tests {
             }
             stalled
         };
+        let stalls_anywhere = |port, memory: &dyn MemoryBus| fitted_stalls(port, memory, false);
 
         assert!(
             stalls_anywhere(0x00FE, &UncontendedMemory),
@@ -962,6 +987,13 @@ mod tests {
             !stalls_anywhere(0x00FF, &UncontendedMemory),
             "odd, uncontended page"
         );
+        for port in [0xBF3B, 0xFF3B] {
+            assert!(!stalls_anywhere(port, &UncontendedMemory));
+            assert!(
+                fitted_stalls(port, &UncontendedMemory, true),
+                "a fitted ULAplus's port {port:04X} waits like $FE"
+            );
+        }
     }
 
     #[test]
