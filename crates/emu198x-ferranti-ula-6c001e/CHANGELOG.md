@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.6](https://github.com/emu198x/ferranti-ula-6c001e/compare/emu198x-ferranti-ula-6c001e-v0.3.5...emu198x-ferranti-ula-6c001e-v0.3.6) - 2027-01-02
+
+### Added
+
+- host a ULAplus, and hold the CPU for its ports
+
 ## [0.3.5](https://github.com/emu198x/ferranti-ula-6c001e/compare/emu198x-ferranti-ula-6c001e-v0.3.4...emu198x-ferranti-ula-6c001e-v0.3.5) - 2026-12-30
 
 ### Added

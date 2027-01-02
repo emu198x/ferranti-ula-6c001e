@@ -31,7 +31,7 @@ checksum = "67dcd2fdc819ab8ac7d18f4ffb012c9a17e0892a3b595e50bdea62150b3baf76"
 
 [[package]]
 name = "emu198x-ferranti-ula-6c001e"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "emu198x-bus-sinclair-zx-spectrum",
  "emu198x-sinclair-zx-spectrum-ula",
