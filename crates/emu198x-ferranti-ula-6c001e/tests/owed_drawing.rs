@@ -5,6 +5,7 @@
 use emu198x_bus_sinclair_zx_spectrum::timing::{SCREEN_HEIGHT, SCREEN_WIDTH};
 use emu198x_bus_sinclair_zx_spectrum::{MemoryBus, Ula};
 use emu198x_ferranti_ula_6c001e::{FerrantiUla, UlaRevision};
+use emu198x_sinclair_zx_spectrum_ula::{ULAPLUS_DATA_PORT, ULAPLUS_REGISTER_PORT, UlaPlus};
 
 struct Ram(Vec<u8>);
 impl MemoryBus for Ram {
@@ -42,6 +43,9 @@ fn owed_drawing_never_shows() {
     );
     let size = SCREEN_WIDTH * SCREEN_HEIGHT;
     let (mut a, mut b) = (vec![0; size], vec![0; size]);
+    for ula in [&mut stepped, &mut owing] {
+        ula.set_ulaplus(Some(UlaPlus::new(&a)));
+    }
     let (mut addr, mut mreq, mut iorq, mut rfsh) = (0, false, false, false);
     for _ in 0..20_000 {
         for _ in 0..rng.below(60) {
@@ -68,9 +72,18 @@ fn owed_drawing_never_shows() {
             stepped.write_fe(border);
             owing.write_fe(border);
         }
+        if rng.below(4) == 0 {
+            let port = [ULAPLUS_REGISTER_PORT, ULAPLUS_DATA_PORT][rng.below(2) as usize];
+            let value = rng.below(256) as u8;
+            for ula in [&mut stepped, &mut owing] {
+                ula.ulaplus_mut().expect("fitted").write(port, value);
+            }
+        }
         ram.write(0x4000 + rng.below(0x1B00) as u16, rng.below(256) as u8);
     }
     assert!(a == b, "pictures differ");
+    let (a, b) = (stepped.ulaplus(), owing.ulaplus());
+    assert!(a == b && a.is_some(), "ULAplus pictures differ");
 }
 
 /// Over every stretch the chip calls free, no address holds the CPU up unless
